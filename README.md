@@ -159,7 +159,7 @@
 
 ## 检查更新与 GitHub 发布
 
-- **检查逻辑（主进程 `electron/lib/updater.cjs`）**：GitHub 仓库配置在 `package.json → weixiUpdate.repo`（`owner/repo`）；客户端读取 `https://github.com/<owner>/<repo>/releases/latest/download/latest.json`，校验清单结构、HTTPS 链接、SemVer 版本号、安装包大小与 64 位 SHA-256 后比较版本。当前版本从 `package.json.version` 读取；更新清单来自最新 Release 的 `latest.json` 资产。
+- **检查逻辑（主进程 `electron/lib/updater.cjs`）**：GitHub 仓库为 [weixi123123/Weixi-Minecraft-Launcher](https://github.com/weixi123123/Weixi-Minecraft-Launcher)，配置在 `package.json → weixiUpdate.repo`；客户端读取 `https://github.com/weixi123123/Weixi-Minecraft-Launcher/releases/latest/download/latest.json`，校验清单结构、HTTPS 链接、SemVer 版本号、安装包大小与 64 位 SHA-256 后比较版本。当前版本从 `package.json.version` 读取；更新清单来自最新 Release 的 `latest.json` 资产。
 - **自动检查**：启动时由首页静默调用 `update:autoCheck`，仅在配置 `autoUpdateCheck=true`（默认）时执行；同一进程 6 小时内复用结果，不重复请求。发现新版本时首页顶部显示「发现新版本 vX.Y.Z」提示条，点击跳到设置 → 检查更新；不会弹原生对话框，也不会在后台偷偷下载。可在设置中关闭自动检查。手动点击「检查更新」总是重新获取最新清单。
 - **下载与安装**：`update:download` 流式下载安装包到用户临时目录 `weixi-minecraft-launcher-updates`，通过 IPC 事件 `update:progress` 报告实时进度（下载、校验、就绪）；下载完成后检查实际字节数与清单一致，再核对 SHA-256，不一致时删除文件并报错。安装前 `update:install` 会再次校验文件，并在游戏正在运行或有下载 / 安装任务时阻止安装；点击「安装更新并重启」后启动 NSIS 安装程序，启动器自动退出，由安装程序完成覆盖更新。
 - **错误与安全**：网络失败、超时、404、清单格式错误、版本非法、校验失败都会给出中文提示；不接受明文 HTTP 更新地址（测试环境 localhost 覆盖除外）；不自动执行下载文件。目前安装包没有代码签名证书，Windows 可能在运行安装程序时显示 SmartScreen 提醒；后续配置证书后无需修改客户端协议。
@@ -332,7 +332,7 @@ tests/                  Node.js 内置测试运行器测试
 - **DeepSeek Key 只配置在本机当前用户**：你提供的 Key 已加密写入这台电脑的凭据，不会随源码、README 或安装包分发给其他电脑 / Windows 用户；其他用户需要在「设置 → AI 伙伴」填写自己的 Key。第三方接口可能产生费用、需要网络，并受其隐私政策约束。没有 Key、额度用尽或网络失败时会自动回退本地备用回复，并在界面提示；本地备用模式使用内置语气模板，不是大语言模型，不能代表 DeepSeek 的真实回复。
 - **摸头的文字回复按批生成**：因为每次摸头只加 0.0001 且可能被连续点击，DeepSeek 会在每个感情阶段一次性生成 12 条摸头回应（全部由 AI 编写），之后依次使用，用完再请求；这样避免 1000 次摸头触发 1000 次网络调用。聊天、喂食、陪玩、休息、开始 / 完成工作则每次都会请求 DeepSeek。
 - **工作需等待真实时间**：工作倒计时按本机时间计算，倒计时归零后需要 AI 页面处于打开状态（或重新打开页面）才会自动领取金币并生成 AI 回复；关闭启动器期间倒计时仍继续，但奖励在再次打开 AI 页面时结算。更改系统时间可能影响冷却 / 工作计时。
-- **检查更新依赖 GitHub 可达性与已发布的仓库**：真实在线检查需要仓库已经创建并在 GitHub Releases 中发布带 `latest.json` 资产的版本，仓库坐标配置在 `package.json → weixiUpdate.repo`；当前代码与本地模拟更新源已完成端到端验证。部分网络环境访问 GitHub 可能较慢或失败，此时会显示中文错误提示且不影响游戏启动；安装包尚未进行代码签名，Windows 可能显示 SmartScreen 提示。
+- **检查更新依赖 GitHub 可达性与已发布的仓库**：真实在线检查需要仓库已经创建并在 GitHub Releases 中发布带 `latest.json` 资产的版本；仓库地址为 https://github.com/weixi123123/Weixi-Minecraft-Launcher 。当前代码与本地模拟更新源已完成端到端验证。部分网络环境访问 GitHub 可能较慢或失败，此时会显示中文错误提示且不影响游戏启动；安装包尚未进行代码签名，Windows 可能显示 SmartScreen 提示。
 - 校验缓存按文件大小与修改时间信任已校验内容；若外部程序在**不改变大小和 mtime** 的情况下替换文件，缓存不会察觉。删除 `<游戏目录>\cache\verified-files.json` 可强制重新校验。缓存只影响校验速度，不改变下载内容的哈希校验要求。
 - 大肥鱼的饱食度 / 心情 / 精力按真实时间轻微衰减（离线最多计 3 小时），数值限制在 0–100；饱食度 ≥99 时不能继续喂食，必须先工作或休息消耗。金币、体力和工作奖励为本地单机数值，仅用于桌面养成，不可兑换真实货币。
 - 默认微软正版登录使用 Xbox 公共客户端标识与 Microsoft Live Connect 设备代码流程；若微软未来调整该公共入口，需要更新启动器的登录客户端实现。
