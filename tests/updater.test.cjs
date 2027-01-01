@@ -8,10 +8,10 @@ const fsp = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { UpdateService, compareVersions, parseReleaseManifest, parseVersion } = require('../electron/lib/updater.cjs');
+const { UpdateService, compareVersions, parseReleaseManifest, parseVersion, mirrorCandidateUrls } = require('../electron/lib/updater.cjs');
 
 async function startServer(payload = Buffer.from('MZ-not-a-real-installer'), manifestPatch = {}) {
-  const state = { manifestPatch, requests: [] };
+  const state = { manifestPatch, requests: [], rangeRequests: [] };
   const server = http.createServer((req, res) => {
     state.requests.push(req.url);
     if (req.url === '/latest.json') {
@@ -35,6 +35,18 @@ async function startServer(payload = Buffer.from('MZ-not-a-real-installer'), man
       return;
     }
     if (req.url === '/installer.exe') {
+      const range = /^bytes=(\d+)-(\d+)$/.exec(req.headers.range || '');
+      if (range) {
+        const start = Number(range[1]);
+        const end = Math.min(Number(range[2]), payload.length - 1);
+        state.rangeRequests.push(req.headers.range);
+        res.writeHead(206, {
+          'Content-Type': 'application/octet-stream', 'Content-Length': end - start + 1,
+          'Content-Range': `bytes ${start}-${end}/${payload.length}`, 'Accept-Ranges': 'bytes',
+        });
+        res.end(payload.subarray(start, end + 1));
+        return;
+      }
       res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': payload.length });
       res.end(payload);
       return;
@@ -194,5 +206,34 @@ test('a corrupted or tampered download is rejected and never handed to the insta
     assert.equal(opened.length, 0);
     assert.equal(getQuitCount(), 0);
     assert.equal((await service.getInfo()).downloaded, null);
+  } finally { await server.close(); await fsp.rm(dir, { recursive: true, force: true }); }
+});
+
+test('large installers use parallel range downloads and mirrors are only optional candidates', async () => {
+  assert.equal(mirrorCandidateUrls('https://github.com/a/b/releases/download/v1/a.exe').length, 4);
+  assert.deepEqual(mirrorCandidateUrls('http://127.0.0.1/a.exe'), []);
+  const payload = Buffer.concat([Buffer.from('MZ'), crypto.randomBytes(9 * 1024 * 1024 + 12345)]);
+  const server = await startServer(payload);
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'weixi-update-'));
+  const { service, progress, opened } = makeService(server, dir);
+  try {
+    const checked = await service.check();
+    assert.equal(checked.status, 'available');
+    const result = await service.downloadUpdate();
+    assert.equal(result.size, payload.length);
+    assert.equal(result.sha256, crypto.createHash('sha256').update(payload).digest('hex'));
+    assert.deepEqual(await fsp.readFile(result.filePath), payload);
+    assert.ok(progress.some((event) => event.phase === 'probing'), 'the downloader probes sources first');
+    assert.ok(progress.some((event) => event.phase === 'downloading' && Number.isFinite(event.speedBps) && event.speedBps >= 0));
+    assert.ok(server.rangeRequests.some((range) => range.startsWith('bytes=0-')), 'probe uses a small range');
+    assert.ok(server.rangeRequests.some((range) => {
+      const match = /^bytes=(\d+)-(\d+)$/.exec(range);
+      return match && Number(match[2]) - Number(match[1]) + 1 > 1024 * 1024;
+    }), `chunks use larger byte ranges: ${JSON.stringify(server.rangeRequests)}`);
+    assert.ok(server.rangeRequests.length > 2, 'multiple range requests are made');
+    assert.equal(service._downloaded.version, '1.0.1');
+    assert.deepEqual((await fsp.readdir(path.join(dir, 'updates'))).filter((name) => name.endsWith('.download')), []);
+    await service.installDownloaded();
+    assert.deepEqual(opened, [result.filePath]);
   } finally { await server.close(); await fsp.rm(dir, { recursive: true, force: true }); }
 });

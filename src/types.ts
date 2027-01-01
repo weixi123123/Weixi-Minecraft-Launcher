@@ -191,11 +191,12 @@ export interface UpdateInfo {
 }
 
 export interface UpdateProgress {
-  phase: 'downloading' | 'verifying' | 'ready' | 'installing';
+  phase: 'probing' | 'downloading' | 'verifying' | 'ready' | 'installing';
   version?: string;
   received?: number;
   total?: number;
   percent?: number | null;
+  speedBps?: number;
 }
 
 export interface Account {

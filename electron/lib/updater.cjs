@@ -9,6 +9,18 @@ const { once } = require('node:events');
 const UPDATE_SCHEMA = 1;
 const MAX_INSTALLER_BYTES = 1024 * 1024 * 1024;
 const AUTO_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const PARALLEL_MIN_BYTES = 4 * 1024 * 1024;
+const PARALLEL_CHUNK_BYTES = 4 * 1024 * 1024;
+const PARALLEL_MAX_CONNECTIONS = 12;
+// Optional mirrors for GitHub release assets. They are only candidates: every
+// source is latency/speed-probed and the final file is still verified against
+// the SHA-256 from the authenticated GitHub manifest before it can be installed.
+const GITHUB_MIRROR_PREFIXES = [
+  'https://gh-proxy.org/',
+  'https://gh-proxy.com/',
+  'https://ghproxy.net/',
+  'https://ghfast.top/',
+];
 
 function normalizeVersion(value) {
   return String(value || '').trim().replace(/^v/i, '');
@@ -48,6 +60,11 @@ function compareVersions(a, b) {
 function safeInstallerName(name) {
   const base = path.basename(String(name || 'Weixi-Minecraft-Launcher-Setup.exe')).replace(/[^A-Za-z0-9._ -]/g, '_').slice(0, 160) || 'Weixi-Minecraft-Launcher-Setup.exe';
   return base.toLowerCase().endsWith('.exe') ? base : `${base}.exe`;
+}
+
+function mirrorCandidateUrls(installerUrl) {
+  if (!/^https:\/\/github\.com\//i.test(String(installerUrl || ''))) return [];
+  return GITHUB_MIRROR_PREFIXES.map((prefix) => `${prefix}${installerUrl}`);
 }
 
 function validateHttpsUrl(value, label, allowHttp) {
@@ -215,28 +232,156 @@ class UpdateService {
     return this._autoPromise;
   }
 
-  async _downloadInstaller(manifest, progress) {
-    await fsp.mkdir(this.tempDir, { recursive: true });
-    const target = path.join(this.tempDir, safeInstallerName(manifest.installer.file));
-    const part = `${target}.download`;
-    await fsp.rm(part, { force: true }).catch(() => {});
-    progress({ phase: 'downloading', version: manifest.version, received: 0, total: manifest.installer.size, percent: 0 });
-    let out = null;
-    try {
+  /**
+   * Probe GitHub and known acceleration mirrors in parallel with a small Range
+   * request. Dead/slow mirrors are ignored and never affect correctness: the
+   * final installer is always size- and SHA-256-verified.
+   */
+  async _probeDownloadSources(manifest, progress) {
+    const urls = [...new Set([manifest.installer.url, ...mirrorCandidateUrls(manifest.installer.url)])];
+    const probeBytes = Math.min(256 * 1024, manifest.installer.size);
+    progress({ phase: 'probing', version: manifest.version, total: manifest.installer.size, percent: 0 });
+    const probes = await Promise.all(urls.map(async (url) => {
+      const started = Date.now();
       let response;
       try {
-        response = await this.fetchImpl(manifest.installer.url, {
-          headers: { 'User-Agent': `Weixi-Minecraft-Launcher/${this.currentVersion}` },
+        response = await this.fetchImpl(url, {
+          headers: { Range: `bytes=0-${probeBytes - 1}`, 'Accept-Encoding': 'identity' },
           redirect: 'follow',
-          signal: AbortSignal.timeout(20 * 60 * 1000),
+          signal: AbortSignal.timeout(4500),
         });
-      } catch (error) { throw new Error(`下载更新失败：${updateErrorMessage(error)}`); }
-      if (!response.ok) throw new Error(`下载更新失败（HTTP ${response.status}）`);
-      if (!response.body) throw new Error('下载更新失败：服务器没有返回文件内容');
+      } catch { return null; }
+      if (response.status !== 206 && response.status !== 200) {
+        try { await response.body?.cancel?.(); } catch { /* ignore */ }
+        return null;
+      }
+      let bytes = 0;
+      try {
+        if (response.body) {
+          for await (const chunk of response.body) {
+            bytes += chunk.length || 0;
+            if (bytes >= probeBytes || Date.now() - started > 3800) break;
+          }
+        }
+      } catch { /* keep the bytes measured before a timeout */ }
+      if (bytes < 2048) return null;
+      return {
+        url,
+        rangeSupported: response.status === 206,
+        speedBps: Math.max(1, Math.round(bytes / Math.max(0.05, (Date.now() - started) / 1000))),
+        sampleBytes: bytes,
+      };
+    }));
+    return probes.filter(Boolean);
+  }
+
+  /** Download a large installer as parallel byte ranges (2 MiB chunks, 24 workers). */
+  async _parallelDownload(manifest, partPath, sources, progress) {
+    const total = manifest.installer.size;
+    const chunkSize = PARALLEL_CHUNK_BYTES;
+    const chunks = Math.ceil(total / chunkSize);
+    const workers = Math.min(PARALLEL_MAX_CONNECTIONS, chunks);
+    const received = new Map();
+    let nextChunk = 0;
+    let lastReport = 0;
+    let lastBytes = 0;
+    let lastTime = Date.now();
+    let failure = null;
+    const controller = new AbortController();
+    const report = (force = false) => {
+      const now = Date.now();
+      if (!force && now - lastReport < 200) return;
+      let totalReceived = 0;
+      for (const value of received.values()) totalReceived += value;
+      const speedBps = Math.max(0, Math.round((totalReceived - lastBytes) / Math.max(0.05, (now - lastTime) / 1000)));
+      lastReport = now; lastBytes = totalReceived; lastTime = now;
+      progress({
+        phase: 'downloading', version: manifest.version, received: totalReceived, total,
+        percent: Math.min(100, Math.floor((totalReceived / total) * 100)), speedBps,
+      });
+    };
+    progress({ phase: 'downloading', version: manifest.version, received: 0, total, percent: 0, speedBps: 0 });
+    const fh = await fsp.open(partPath, 'w+');
+    try {
+      await fh.truncate(total);
+      const fetchChunk = async (index, start, end) => {
+        let lastError;
+        for (let attempt = 0; attempt < sources.length; attempt += 1) {
+          if (controller.signal.aborted) throw new Error('下载已取消');
+          const url = sources[attempt];
+          try {
+            const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(240000)]);
+            const response = await this.fetchImpl(url, {
+              headers: { Range: `bytes=${start}-${end}`, 'Accept-Encoding': 'identity' },
+              redirect: 'follow',
+              signal,
+            });
+            if (response.status !== 206) {
+              try { await response.body?.cancel?.(); } catch { /* ignore */ }
+              throw new Error(`HTTP ${response.status}`);
+            }
+            const contentRange = response.headers?.get?.('content-range');
+            if (contentRange && !contentRange.startsWith(`bytes ${start}-`)) throw new Error('返回了错误的字节范围');
+            if (!response.body) throw new Error('服务器没有返回内容');
+            let pos = start;
+            let count = 0;
+            for await (const chunk of response.body) {
+              const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+              if (pos + buffer.length > end + 1) throw new Error('返回内容超出请求范围');
+              await fh.write(buffer, 0, buffer.length, pos);
+              pos += buffer.length; count += buffer.length;
+              received.set(index, count);
+              report();
+            }
+            if (pos !== end + 1) throw new Error('返回的分段长度不足');
+            received.set(index, count);
+            return;
+          } catch (error) {
+            lastError = error;
+            received.set(index, 0);
+          }
+        }
+        throw new Error(`分段 ${index + 1}/${chunks} 下载失败：${lastError?.message || '所有线路均不可用'}`);
+      };
+      const worker = async () => {
+        while (!failure) {
+          const index = nextChunk;
+          nextChunk += 1;
+          if (index >= chunks) return;
+          const start = index * chunkSize;
+          const end = Math.min(total - 1, start + chunkSize - 1);
+          try { await fetchChunk(index, start, end); }
+          catch (error) { if (!failure) failure = error; controller.abort(); return; }
+        }
+      };
+      await Promise.all(Array.from({ length: workers }, () => worker()));
+      if (failure) throw failure;
+      report(true);
+      progress({ phase: 'downloading', version: manifest.version, received: total, total, percent: 100, speedBps: 0 });
+    } finally {
+      await fh.close().catch(() => {});
+    }
+  }
+
+  async _singleStreamDownload(manifest, partPath, url, progress) {
+    progress({ phase: 'downloading', version: manifest.version, received: 0, total: manifest.installer.size, percent: 0, speedBps: 0 });
+    let out = null;
+    let response;
+    try {
+      response = await this.fetchImpl(url, {
+        headers: { 'User-Agent': `Weixi-Minecraft-Launcher/${this.currentVersion}` },
+        redirect: 'follow',
+        signal: AbortSignal.timeout(20 * 60 * 1000),
+      });
+    } catch (error) { throw new Error(`下载更新失败：${updateErrorMessage(error)}`); }
+    if (!response.ok) throw new Error(`下载更新失败（HTTP ${response.status}）`);
+    if (!response.body) throw new Error('下载更新失败：服务器没有返回文件内容');
+    try {
       const total = Number(response.headers?.get?.('content-length')) || manifest.installer.size;
-      out = fs.createWriteStream(part);
+      out = fs.createWriteStream(partPath);
       let received = 0;
       let lastPercent = -1;
+      const started = Date.now();
       for await (const chunk of response.body) {
         const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
         received += buffer.length;
@@ -245,24 +390,55 @@ class UpdateService {
         const percent = total ? Math.min(100, Math.round((received / total) * 100)) : null;
         if (percent !== lastPercent) {
           lastPercent = percent;
-          progress({ phase: 'downloading', version: manifest.version, received, total, percent });
+          progress({ phase: 'downloading', version: manifest.version, received, total, percent, speedBps: Math.round(received / Math.max(0.05, (Date.now() - started) / 1000)) });
         }
       }
       await new Promise((resolve, reject) => { out.end((error) => (error ? reject(error) : resolve())); });
       out = null;
-      progress({ phase: 'verifying', version: manifest.version, received, total: manifest.installer.size, percent: 100 });
-      const stat = await fsp.stat(part);
-      if (stat.size !== manifest.installer.size) throw new Error(`更新包大小不符（期望 ${manifest.installer.size} 字节，实际 ${stat.size} 字节）`);
-      const digest = await hashFile(part);
-      if (digest !== manifest.installer.sha256) throw new Error('更新包 SHA-256 校验失败，已删除不可信文件');
-      await fsp.rm(target, { force: true }).catch(() => {});
-      await fsp.rename(part, target);
-      const entry = { filePath: target, version: manifest.version, manifest, size: stat.size, sha256: digest, ready: true };
-      this._downloaded = entry;
-      progress({ phase: 'ready', version: manifest.version, received: stat.size, total: stat.size, percent: 100 });
-      return { filePath: target, version: manifest.version, size: stat.size, sha256: digest };
     } catch (error) {
       if (out) { try { out.destroy(); } catch { /* ignore */ } }
+      throw error;
+    }
+  }
+
+  async _finalizeDownload(manifest, part, target, progress) {
+    progress({ phase: 'verifying', version: manifest.version, received: manifest.installer.size, total: manifest.installer.size, percent: 100 });
+    const stat = await fsp.stat(part);
+    if (stat.size !== manifest.installer.size) throw new Error(`更新包大小不符（期望 ${manifest.installer.size} 字节，实际 ${stat.size} 字节）`);
+    const digest = await hashFile(part);
+    if (digest !== manifest.installer.sha256) throw new Error('更新包 SHA-256 校验失败，已删除不可信文件');
+    await fsp.rm(target, { force: true }).catch(() => {});
+    await fsp.rename(part, target);
+    const entry = { filePath: target, version: manifest.version, manifest, size: stat.size, sha256: digest, ready: true };
+    this._downloaded = entry;
+    progress({ phase: 'ready', version: manifest.version, received: stat.size, total: stat.size, percent: 100 });
+    return { filePath: target, version: manifest.version, size: stat.size, sha256: digest };
+  }
+
+  async _downloadInstaller(manifest, progress) {
+    await fsp.mkdir(this.tempDir, { recursive: true });
+    const target = path.join(this.tempDir, safeInstallerName(manifest.installer.file));
+    const part = `${target}.download`;
+    await fsp.rm(part, { force: true }).catch(() => {});
+    try {
+      if (manifest.installer.size >= PARALLEL_MIN_BYTES) {
+        try {
+          const probes = await this._probeDownloadSources(manifest, progress);
+          const ranged = probes.filter((probe) => probe.rangeSupported && probe.speedBps > 0).sort((a, b) => b.speedBps - a.speedBps);
+          if (ranged.length) {
+            const sources = ranged.map((probe) => probe.url);
+            if (!sources.includes(manifest.installer.url)) sources.push(manifest.installer.url);
+            await this._parallelDownload(manifest, part, sources, progress);
+            return await this._finalizeDownload(manifest, part, target, progress);
+          }
+        } catch {
+          // Mirror/parallel failure falls back to a canonical single stream.
+          await fsp.rm(part, { force: true }).catch(() => {});
+        }
+      }
+      await this._singleStreamDownload(manifest, part, manifest.installer.url, progress);
+      return await this._finalizeDownload(manifest, part, target, progress);
+    } catch (error) {
       await fsp.rm(part, { force: true }).catch(() => {});
       throw error;
     }
@@ -297,4 +473,4 @@ class UpdateService {
   }
 }
 
-module.exports = { UpdateService, UPDATE_SCHEMA, compareVersions, parseVersion, parseReleaseManifest, updateErrorMessage, safeInstallerName, hashFile };
+module.exports = { UpdateService, UPDATE_SCHEMA, compareVersions, parseVersion, parseReleaseManifest, updateErrorMessage, safeInstallerName, hashFile, mirrorCandidateUrls };

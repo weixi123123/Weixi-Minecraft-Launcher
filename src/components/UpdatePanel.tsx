@@ -121,7 +121,9 @@ export function UpdatePanel({ autoCheck, onAutoCheckChange }: Props) {
             <div className="update-progress">
               <div className="update-progress__bar"><i style={{ width: `${currentProgress.phase === 'installing' ? 100 : (currentProgress.percent ?? 0)}%` }} /></div>
               <span>
+                {currentProgress.phase === 'probing' && '正在测试最快的下载线路（GitHub 与加速镜像）…'}
                 {currentProgress.phase === 'downloading' && (currentProgress.percent == null ? `正在下载… ${formatBytes(currentProgress.received || 0)}` : `正在下载 ${currentProgress.percent}% · ${formatBytes(currentProgress.received || 0)} / ${formatBytes(currentProgress.total || latest.installer.size)}`)}
+                {currentProgress.phase === 'downloading' && currentProgress.speedBps ? ` · ${formatBytes(currentProgress.speedBps)}/s` : ''}
                 {currentProgress.phase === 'verifying' && '下载完成，正在校验 SHA-256…'}
                 {currentProgress.phase === 'ready' && 'SHA-256 校验通过'}
                 {currentProgress.phase === 'installing' && '校验通过，正在启动安装程序…'}

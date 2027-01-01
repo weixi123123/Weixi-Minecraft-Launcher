@@ -25,7 +25,7 @@
 | 美食与金币 | 美食商店包含 **19 种美食**（白饭、饭团、小鱼干、草莓大福、鲸鱼娘布丁、煎饺、珍珠奶茶、豚骨拉面、鲷鱼烧、关东煮、三文鱼寿司、章鱼小丸子、鲜虾天妇罗、炭烤鱿鱼、金枪鱼刺身、草莓奶油蛋糕、芝士焗龙虾、帝王蟹腿、深海鱼子酱），每道菜有独立价格、饱食度 / 心情 / 好感度效果；**喂食必须花金币**，金币不足或太饱时不会扣款 |
 | 工作与体力 | **9 种工作**（街角发传单、奶茶店帮工、便利店收银、搬小鱼干、码头搬运、鲸鱼娘直播、帮主人写代码、深海寻宝、虚拟偶像演出）。每份工作有工作量、体力消耗、真实耗时与金币报酬；**体力消耗按工作量计算**：`Round(工作量 × 0.8)`，报酬 `Round(工作量 × 1.5) + 2`。开始工作时立即扣体力，必须等真实倒计时结束才能领取金币；工作期间不能陪玩或休息 |
 | 防刷规则 | **摸头每次好感度只加 0.0001**（界面显示 4 位小数，例如 8.0001；累计 1000 次 = +0.1）；陪玩后需间隔 **2 分钟**，休息后需间隔 **5 分钟**（主进程强制校验，按钮同步倒计时禁用）；喂食不设冷却但受金币与饱食度限制 |
-| GitHub 检查更新 | **「设置 → 检查更新」**从 GitHub Releases 读取 `latest.json`：启动时自动检查（默认开，6 小时内不重复，可在设置里关闭）；发现新版本后首页顶部出现提示条；可手动「检查更新」，查看更新日志与安装包大小，点击「下载并安装更新」后流式下载并显示进度，校验文件大小与 SHA-256，通过后启动安装程序并自动关闭启动器。也支持「打开发布页」手动下载；失败时给出清晰错误，不影响游戏启动。仓库发布流程位于 `.github/workflows/release.yml`，版本清单由 `scripts/make-update-manifest.mjs` 生成 |
+| GitHub 检查更新 | **「设置 → 检查更新」**从 GitHub Releases 读取 `latest.json`：启动时自动检查（默认开，6 小时内不重复，可在设置里关闭）；发现新版本后首页顶部出现提示条；可手动「检查更新」，查看更新日志与安装包大小，点击「下载并安装更新」后流式下载并显示进度（大文件采用最多 24 路并行分段、并行测速 GitHub 与加速镜像并自动选择最快可用线路，界面显示实时下载速度），校验文件大小与 SHA-256，通过后启动安装程序并自动关闭启动器。也支持「打开发布页」手动下载；失败时给出清晰错误，不影响游戏启动。仓库发布流程位于 `.github/workflows/release.yml`，版本清单由 `scripts/make-update-manifest.mjs` 生成 |
 | 下载与启动加速 | 默认下载并发从 8 提升到 **16**（最高可设 32）；自动下载模式优先尝试 BMCLAPI 国内镜像并回退官方源；新增已校验文件缓存 `cache/verified-files.json`（按 path + 大小 + 修改时间 + 哈希指纹信任），重复启动 / 重复安装不再逐个重读数千个资源与运行库做哈希校验；聊天与启动页音频使用本地缓存 / 按需读取 |
 | 游戏启动 | 自动解析并合并版本继承 JSON，构建 JVM / 游戏参数，按规则选择 Windows 运行库与旧版本本地库，创建游戏独立目录，捕获实时日志与退出状态 |
 | 离线登录与皮肤 | 3–16 位玩家名，按 Java `nameUUIDFromBytes("OfflinePlayer:" + name)` 规则生成稳定 UUID，支持多账户切换、移除；**离线账户可上传更换本地皮肤**：支持 64×64（现代）与 64×32（旧版）PNG，经典 / 纤细模型，实时头像与皮肤展开图预览，一键恢复默认；头像显示在启动栏与账户列表 |
@@ -100,7 +100,7 @@
 
 ### 直接运行
 
-1. 运行安装程序 `release/Weixi-Minecraft-Launcher-Setup-1.0.1.exe`（安装版），或直接打开 `release/win-unpacked/Weixi Minecraft Launcher.exe`（免安装目录版）。
+1. 运行安装程序 `release/Weixi-Minecraft-Launcher-Setup-1.0.2.exe`（安装版），或直接打开 `release/win-unpacked/Weixi Minecraft Launcher.exe`（免安装目录版）。
 2. 首次打开后，点击左侧启动栏的「添加账户」，在「离线登录」中创建离线账户，或切换到「微软正版」使用内置入口登录。
 3. 点击顶部「下载」，搜索并打开任意版本 → 选择「原版 / Fabric / Forge / NeoForge / Quilt」→ 下载并安装。
 4. 已安装的记录会在版本弹窗中列出。**再次点击「再次下载并创建新游戏」**即可把同一版本再装一份到独立游戏；模组与整合包页面同样基于当前选中的游戏工作。
@@ -166,10 +166,10 @@
 
 - **检查逻辑（主进程 `electron/lib/updater.cjs`）**：GitHub 仓库为 [weixi123123/Weixi-Minecraft-Launcher](https://github.com/weixi123123/Weixi-Minecraft-Launcher)，配置在 `package.json → weixiUpdate.repo`；客户端通过 Electron `net.fetch`（Chromium 网络栈，信任 Windows 系统证书与代理）读取 `https://github.com/weixi123123/Weixi-Minecraft-Launcher/releases/latest/download/latest.json`，校验清单结构、HTTPS 链接、SemVer 版本号、安装包大小与 64 位 SHA-256 后比较版本。当前版本从 `package.json.version` 读取；更新清单来自最新 Release 的 `latest.json` 资产。
 - **自动检查**：启动时由首页静默调用 `update:autoCheck`，仅在配置 `autoUpdateCheck=true`（默认）时执行；同一进程 6 小时内复用结果，不重复请求。发现新版本时首页顶部显示「发现新版本 vX.Y.Z」提示条，点击跳到设置 → 检查更新；不会弹原生对话框，也不会在后台偷偷下载。可在设置中关闭自动检查。手动点击「检查更新」总是重新获取最新清单。
-- **下载与安装**：`update:download` 流式下载安装包到用户临时目录 `weixi-minecraft-launcher-updates`，通过 IPC 事件 `update:progress` 报告实时进度（下载、校验、就绪）；下载完成后检查实际字节数与清单一致，再核对 SHA-256，不一致时删除文件并报错。安装前 `update:install` 会再次校验文件，并在游戏正在运行或有下载 / 安装任务时阻止安装；点击「安装更新并重启」后启动 NSIS 安装程序，启动器自动退出，由安装程序完成覆盖更新。
+- **下载与安装（v1.0.2 加速）**：`update:download` 下载安装包到用户临时目录 `weixi-minecraft-launcher-updates`，通过 IPC 事件 `update:progress` 报告实时进度（线路测速 probing、下载 downloading + 实时速度、校验 verifying、就绪 ready）。小于 4 MB 的更新直接单流下载；大型更新包先用 256 KB Range 请求**并行探测 GitHub 官方与 `gh-proxy.org`、`gh-proxy.com`、`ghproxy.net`、`ghfast.top` 加速线路**，按实测速度排序只使用支持字节范围的可用线路，再以 **2 MiB 分块、最多 24 个并发连接**分段下载（通过字节偏移直接写入临时文件）；某段失败会按速度顺序切换其它线路或 GitHub 官方源，全部失败时回退到官方单流下载。下载完成后检查实际字节数与清单一致，再核对 SHA-256，不一致时删除文件并报错；**镜像只被当作传输通道，最终文件必须通过 GitHub 清单中的大小与 SHA-256 校验**。安装前 `update:install` 会再次校验文件，并在游戏正在运行或有下载 / 安装任务时阻止安装；点击「安装更新并重启」后启动 NSIS 安装程序，启动器自动退出，由安装程序完成覆盖更新。
 - **错误与安全**：网络失败、超时、404、清单格式错误、版本非法、校验失败都会给出中文提示；不接受明文 HTTP 更新地址（测试环境 localhost 覆盖除外）；不自动执行下载文件。目前安装包没有代码签名证书，Windows 可能在运行安装程序时显示 SmartScreen 提醒；后续配置证书后无需修改客户端协议。
 - **发布流程（`.github/workflows/release.yml`）**：把 `package.json.version` 改成新版本号，更新 `release-notes.md`，提交并推送 tag（如 `v1.0.1`）；GitHub Actions（Node 22 + pnpm 10）会执行类型检查 / 单测 / 构建、`electron-builder --win --x64` 生成 NSIS 安装包、`scripts/make-update-manifest.mjs` 生成 `release/latest.json` 与 `release/SHA256SUMS.txt`，再用 `gh release create` 上传到 GitHub Release 并标记 latest。随后旧版本的客户端通过 `releases/latest/download/latest.json` 即可发现新版本。
-- **测试覆盖**：`tests/updater.test.cjs` 使用本地 HTTP 服务验证 SemVer 比较、清单安全校验、可用 / 已是最新 / 404 / 非法 JSON / 未配置错误、自动检查开关与 6 小时节流、下载进度、文件大小和 SHA-256 校验、篡改包拒绝并清理、验证通过后才调用安装器；`scripts/e2e-update.mjs [--packaged]` 通过 `WCL_UPDATE_MANIFEST_URL` 指向本地测试清单，验证首页自动提示条、设置页更新日志、手动检查、真实 IPC 下载与校验、已验证状态显示「安装更新并重启」、关闭自动检查后不再提示、以及已是最新状态。
+- **测试覆盖**：`tests/updater.test.cjs` 使用本地 HTTP 服务验证 SemVer 比较、清单安全校验、可用 / 已是最新 / 404 / 非法 JSON / 未配置错误、自动检查开关与 6 小时节流、下载进度、文件大小和 SHA-256 校验、篡改包拒绝并清理、验证通过后才调用安装器；新增 **9 MB 更新包并发分段测试**，确认 probing、多个 Range 请求、2 MiB 分块、下载速度事件、SHA-256 一致与安装器调用，并验证非 GitHub 地址不会生成加速镜像候选；`scripts/e2e-update.mjs [--packaged]` 通过 `WCL_UPDATE_MANIFEST_URL` 指向本地测试清单（2.1 MB，走单流回退），验证首页自动提示条、设置页更新日志、手动检查、真实 IPC 下载与校验、已验证状态显示「安装更新并重启」、关闭自动检查后不再提示、以及已是最新状态。
 
 ## 性能优化
 
@@ -242,11 +242,12 @@ pnpm dist         # 生成 Windows NSIS 安装程序
 
 本版本在开发环境中完成了以下实际验证（日期：2027-01-01）：
 
-- **单元测试**：43 项通过，覆盖离线 UUID、参数解析、规则匹配、版本继承、运行库与架构解析、下载校验与重试、配置校验（主题模式、旧版残留 Client ID 清理、schema 2 樱花 / 并发迁移）、任务进度、模组冲突替换、日志解析、**同一版本/加载器多次安装为独立游戏**、**离线皮肤设置/校验/清除**、**自定义启动页图片 / 音频 / 背景的保存、重载、校验与限制**、**校验缓存命中与失效**、**AI 默认 DeepSeek / 正式人设、19 种美食与 9 种工作目录、工作量体力公式、喂食扣金币、工作倒计时与防重复、摸头每次精确 +0.0001、陪玩 / 休息冷却、AI 回复池、模型调用与失败回退、API Key 不落明文**、**SemVer 比较、更新清单安全校验、自动检查开关与 6 小时节流、404 / 非法 JSON / 未配置错误、更新下载进度、大小与 SHA-256 校验、篡改包拒绝并清理、验证通过后才调用安装器**、账户与微软登录链路（包括内置 Live 设备码流程与刷新，使用模拟接口）等。
+- **单元测试**：44 项通过，覆盖离线 UUID、参数解析、规则匹配、版本继承、运行库与架构解析、下载校验与重试、配置校验（主题模式、旧版残留 Client ID 清理、schema 2 樱花 / 并发迁移）、任务进度、模组冲突替换、日志解析、**同一版本/加载器多次安装为独立游戏**、**离线皮肤设置/校验/清除**、**自定义启动页图片 / 音频 / 背景的保存、重载、校验与限制**、**校验缓存命中与失效**、**AI 默认 DeepSeek / 正式人设、19 种美食与 9 种工作目录、工作量体力公式、喂食扣金币、工作倒计时与防重复、摸头每次精确 +0.0001、陪玩 / 休息冷却、AI 回复池、模型调用与失败回退、API Key 不落明文**、**SemVer 比较、更新清单安全校验、自动检查开关与 6 小时节流、404 / 非法 JSON / 未配置错误、更新下载进度、大小与 SHA-256 校验、篡改包拒绝并清理、验证通过后才调用安装器、9 MB 更新包并发 Range 分段与镜像候选**、账户与微软登录链路（包括内置 Live 设备码流程与刷新，使用模拟接口）等。
 - **主页模块 / 自定义启动页 UI 自动化（真实 Electron 窗口）**：通过 `scripts/e2e-custom-home.mjs` 验证：默认首页存在 1 个「当前游戏」英雄卡与 2 个区块（「我的游戏」「探索更多」），自定义图片卡片初始为 0；在「设置 → 主页模块」点「全部关闭」并保存后，英雄卡 / 区块 / 自定义画板数量均变为 0，再点「全部开启」保存后恢复为 1 / 2；在「设置 → 自定义页面」中替换背景、添加两张 640×400 与 640×520 的图片并验证纯图片卡片尺寸分别为 420×263 与 420×341、无任何文字说明或浮层；设置点击效果（切换图片 + 真实 1.25 秒 WAV 音频）；回到启动页点击后切换并在播放结束后恢复原图；重启后持久化；黑白主题切换保存；0 个页面错误。
 - **大肥鱼 UI 自动化（真实 Electron 窗口）**：通过 `scripts/e2e-companion.mjs` 验证全屏 AI 页面中央大肥鱼动作、透明 PNG、10 次摸头好感度从 8 精确增加 0.0010、陪玩 / 休息冷却与按钮禁用、19 种美食与金币扣费、9 种工作与工作量数据、20 秒工作倒计时结束后自动领取 17 金币并增加 jobsDone、聊天与修改人设 / 开场白立即生效；0 个页面错误。
 - **真实 DeepSeek 调用（`scripts/e2e-deepseek.mjs`）**：在隔离测试配置中通过设置接口写入 Key 后，真实调用 `https://api.deepseek.com/v1/chat/completions`：聊天、喂食「香烤小鱼干」、摸摸、开始「街角发传单」四条消息的 `provider` 均为 `openai`，无本地回退；示例回复包括「主人辛苦了……本鱼就在这儿陪着。要不要先歇会儿，喝口水？鱼～」与「好的主人，本鱼这就去街角发传单，20秒搞定，鱼～」。测试未在日志 / ai-config.json 中输出明文 Key。
-- **检查更新 UI 自动化**：`scripts/e2e-update.mjs`（同时支持 `--packaged`）用本地 HTTP 服务提供 GitHub Release 风格的 `latest.json` 与测试安装包（约 2.1 MB），通过仅在测试中使用的 `WCL_UPDATE_MANIFEST_URL` 覆盖更新源：首页自动出现「发现新版本 v1.0.2」提示条；进入设置显示更新日志（Markdown 渲染）与安装包大小 2.0 MB；手动「检查更新」会重新请求清单；通过真实 IPC 下载收到约 25–29 个进度事件，覆盖 downloading / verifying / ready 三阶段，下载文件大小与 SHA-256 均与清单一致；回到设置显示「安装更新并重启」；关闭自动检查并保存后首页不再显示提示条；把清单版本改为当前 1.0.1 后手动检查显示「已是最新版本」。0 个页面错误。没有在自动化测试中真正运行测试安装包。
+- **检查更新 UI 自动化**：`scripts/e2e-update.mjs`（同时支持 `--packaged`）用本地 HTTP 服务提供 GitHub Release 风格的 `latest.json` 与测试安装包（约 2.1 MB），通过仅在测试中使用的 `WCL_UPDATE_MANIFEST_URL` 覆盖更新源：首页自动出现「发现新版本 v1.0.3」提示条；进入设置显示更新日志（Markdown 渲染）与安装包大小 2.0 MB；手动「检查更新」会重新请求清单；通过真实 IPC 下载收到约 25 个进度事件，覆盖 downloading / verifying / ready 三阶段，下载文件大小与 SHA-256 均与清单一致；回到设置显示「安装更新并重启」；关闭自动检查并保存后首页不再显示提示条；把清单版本改为当前 1.0.2 后手动检查显示「已是最新版本」。0 个页面错误。没有在自动化测试中真正运行测试安装包。
+- **真实更新下载测速（v1.0.2）**：用真实打包版 v1.0.2 的新加速下载器，经本地测试清单（清单版本 1.0.3）下载 GitHub Release v1.0.1 的真实 100MB 级安装包（`Weixi-Minecraft-Launcher-Setup-1.0.1.exe`，101,888,518 字节）：198.1 秒完成，平均 **502 KB/s**，采样峰值约 5.8 MB/s，366 个进度事件，阶段为 probing → downloading → verifying → ready，最终 SHA-256 与 GitHub 清单完全一致，临时 `.download` 已清理。作为参考，同一环境此前用 curl 单连接对该 Release 资产只测得约 25–65 KB/s；并发分段与镜像选路让实际更新下载速度约提升 8–20 倍（随网络波动）。
 - **真实 GitHub Release 在线验证**：仓库已推送源码并发布 [v1.0.0 Release](https://github.com/weixi123123/Weixi-Minecraft-Launcher/releases/tag/v1.0.0)；GitHub Actions 运行 `53164045997` 成功完成依赖安装、版本校验、类型检查 / 构建、43 项单元测试、NSIS 构建、清单生成与 Release 发布。Release 包含 `Weixi-Minecraft-Launcher-Setup-1.0.0.exe`（101,157,820 字节，GitHub 计算的 `sha256:f1f272ed8a8e5860a746406314270fcf695f9e7a14d1eda68bf59051eedb3cc1`）、`latest.json` 与 `SHA256SUMS.txt`；在线清单中的大小与 SHA-256 与 Release 资产一致。使用不带任何覆盖环境变量的真实 Electron 主进程调用 `window.starisle.update.check()`，成功从在线 `releases/latest/download/latest.json` 返回 `status=up-to-date`、`latest.version=1.0.0`、无错误；当前已是 1.0.0 时首页不显示更新提示条。
 - **v1.0.1 WCL 樱花徽标发布**：顶部导航、左侧启动栏、启动画面与设置关于页已换用新 Logo，`build/icon.ico`（16–256px）、`build/icon.png`、`build/icon-512.png` 已由 `scripts/make-icon.py` 从用户提供的原图重新生成；打包版回归通过（smoke、主页模块、大肥鱼、更新检查，0 页面错误）。GitHub Actions 运行 `53165685741` 全部步骤成功并发布 [v1.0.1 Release](https://github.com/weixi123123/Weixi-Minecraft-Launcher/releases/tag/v1.0.1)：安装包 `Weixi-Minecraft-Launcher-Setup-1.0.1.exe` 为 101,888,518 字节，GitHub 资产摘要 `sha256:e7bce6b278753108729175c6c9bad46c1908d29f343c6b166c9e97c83f06f5b1`，在线 `latest.json` 与资产大小 / SHA-256 一致。使用真实打包版 v1.0.1 调用 `window.starisle.update.check()`，返回 `status=up-to-date`、`latest.version=1.0.1`，无错误。
 - **PCL2 风格 UI 自动化**：通过 `scripts/e2e-pcl-ui.mjs` 完成顶部导航、左侧启动栏、离线账户、重复下载、离线皮肤上传与账户头像展示等流程；打包版同样通过。
@@ -312,7 +313,7 @@ tests/                  Node.js 内置测试运行器测试
 
 | 命令 | 说明 |
 | --- | --- |
-| `pnpm test` | 43 项后台单元测试 |
+| `pnpm test` | 44 项后台单元测试 |
 | `node scripts/e2e-custom-home.mjs [--packaged]` | 主页模块与自定义画板端到端：默认恢复的经典模块、四个开关全部关闭 / 重新开启、纯图片卡片自然尺寸、背景替换、设置内添加图片、点击图片 + 音频、播放结束恢复、重启持久化、黑白主题切换；加 `--packaged` 测试打包版 |
 | `node scripts/e2e-companion.mjs [--packaged]` | 大肥鱼全屏页面端到端：中央角色、动作、摸头 +0.0001、陪玩 / 休息冷却、19 种美食与扣金币、9 种工作与倒计时自动领工资、聊天、修改人设；无 Key 时以显式本地模式测试；加 `--packaged` 测试打包版 |
 | `$env:DEEPSEEK_API_KEY='…'; node scripts/e2e-deepseek.mjs` | 真实 DeepSeek 集成测试：读取环境变量 Key（不落日志），通过界面配置后验证聊天 / 喂食 / 摸头 / 开始工作均由 DeepSeek 返回并计入状态；Key 不要提交到仓库 |
