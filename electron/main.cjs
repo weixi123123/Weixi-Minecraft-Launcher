@@ -14,6 +14,7 @@ const {
   session,
   nativeTheme,
   clipboard,
+  net,
 } = require('electron');
 const { ConfigStore } = require('./lib/config.cjs');
 const { SecretVault, AuthService } = require('./lib/auth.cjs');
@@ -466,6 +467,9 @@ if (gotLock) {
       onProgress: (progress) => send('update:progress', progress),
       openPath: (filePath) => shell.openPath(filePath),
       quit: () => { setTimeout(() => app.quit(), 900); },
+      // Use Chromium's network stack so Windows/system proxy certificates work
+      // (Node's bundled CA store does not include corporate roots).
+      fetchImpl: (url, options) => net.fetch(url, options),
     });
     await ensureDir(configStore.get().gameDir);
     taskManager = new TaskManager(send);
