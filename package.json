@@ -1,7 +1,7 @@
 {
   "name": "starisle-launcher",
   "productName": "Weixi Minecraft Launcher",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Weixi Minecraft Launcher — 精致、顺滑的 Minecraft 桌面启动器",
   "main": "electron/main.cjs",
   "author": "Starisle Studio",
