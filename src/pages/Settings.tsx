@@ -555,7 +555,7 @@ export function SettingsPage() {
               <div>
                 <span className="eyebrow">WEIXI MINECRAFT LAUNCHER</span>
                 <h2>Weixi Minecraft Launcher <span>v{info?.version || '1.0.0'}</span></h2>
-                <p>一座为 Minecraft 而建的小岛。支持离线与微软正版登录、全版本下载、四大模组加载器、Modrinth 模组与整合包。</p>
+                <p>此软件为未晞创作而成的第三方Minecraft 启动器，联系方式：qq：3869695165<br />微信：13975679276，抖音：未晞95167795869</p>
               </div>
             </div>
             <div className="settings-about__meta">
