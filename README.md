@@ -64,6 +64,10 @@
 | --- | --- |
 | ![更新提示条](docs/screenshots/update-banner.png) | ![检查更新](docs/screenshots/settings-updates.png) |
 
+| 设置 → 关于（v1.0.4 作者简介与联系方式） | 更新包校验通过、可安装状态 |
+| --- | --- |
+| ![设置 → 关于](docs/screenshots/settings-about.png) | ![已验证更新包](docs/screenshots/settings-updates-ready.png) |
+
 | 全屏 AI 页面：大肥鱼站在中央 | 美食商店（19 种美食，花金币投喂） |
 | --- | --- |
 | ![全屏 AI 页面](docs/screenshots/companion-stage.png) | ![美食商店](docs/screenshots/companion-food-shop.png) |
@@ -252,6 +256,7 @@ pnpm dist         # 生成 Windows NSIS 安装程序
 - **v1.0.1 WCL 樱花徽标发布**：顶部导航、左侧启动栏、启动画面与设置关于页已换用新 Logo，`build/icon.ico`（16–256px）、`build/icon.png`、`build/icon-512.png` 已由 `scripts/make-icon.py` 从用户提供的原图重新生成；打包版回归通过（smoke、主页模块、大肥鱼、更新检查，0 页面错误）。GitHub Actions 运行 `53165685741` 全部步骤成功并发布 [v1.0.1 Release](https://github.com/weixi123123/Weixi-Minecraft-Launcher/releases/tag/v1.0.1)：安装包 `Weixi-Minecraft-Launcher-Setup-1.0.1.exe` 为 101,888,518 字节，GitHub 资产摘要 `sha256:e7bce6b278753108729175c6c9bad46c1908d29f343c6b166c9e97c83f06f5b1`，在线 `latest.json` 与资产大小 / SHA-256 一致。使用真实打包版 v1.0.1 调用 `window.starisle.update.check()`，返回 `status=up-to-date`、`latest.version=1.0.1`，无错误。
 - **v1.0.2 更新下载加速发布**：GitHub Actions 运行 `53232230295` 成功，发布 [v1.0.2 Release](https://github.com/weixi123123/Weixi-Minecraft-Launcher/releases/tag/v1.0.2)；CI 安装包 `Weixi-Minecraft-Launcher-Setup-1.0.2.exe` 为 101,890,486 字节，资产摘要 `sha256:e00ec374574345cdad8b326f554bb4c1f28520fd795c5e0459da90f80ada4fb6`。
 - **v1.0.3 测速版本发布与安装版图标修复**：GitHub Actions 运行 `53232632302` 成功，发布 [v1.0.3 Release](https://github.com/weixi123123/Weixi-Minecraft-Launcher/releases/tag/v1.0.3)（与 v1.0.2 下载加速代码相同，用作 v1.0.2 的更新测试目标）；CI 安装包 `Weixi-Minecraft-Launcher-Setup-1.0.3.exe` 为 101,890,394 字节，资产摘要 `sha256:50dc38b2c76ce0f203b695ad3a9eb01df8d71404ccffad47a178eebe86f92cf9`，在线 `latest.json` 的版本 / 大小 / SHA-256 与资产的摘要一致。真实打包版 v1.0.3 在线检查返回 up-to-date、latest=1.0.3。另检查到本机开始菜单与桌面快捷方式指向 `D:\1\Weixi Minecraft Launcher` 的旧安装版 v1.0.0，已用 v1.0.2 安装程序静默升级该目录：EXE 版本与卸载登记均为 1.0.2、从 EXE 提取的 32×32 图标已是 WCL 徽标；安装程序移除了旧快捷方式，已重新创建桌面与开始菜单快捷方式（目标为新安装版），并发送 Windows Shell 图标刷新通知。已安装的 v1.0.2 以隔离配置真实请求在线清单，返回 `status=available`、`latest.version=1.0.3`，更新提示条正常显示。
+- **v1.0.4 关于页简介发布**：按用户提供的文字更新「设置 → 关于」简介为「此软件为未晞创作而成的第三方Minecraft 启动器，联系方式：qq：3869695165 / 微信：13975679276，抖音：未晞95167795869」；打包版 UI 检查确认简介两行完整显示、标题版本为 v1.0.4、0 页面错误，截图保存于 `docs/screenshots/settings-about.png`。本机安装版 `D:\1\Weixi Minecraft Launcher` 已静默升级到 v1.0.4（保留桌面 / 开始菜单快捷方式与 WCL 徽标，卸载登记同步为 1.0.4）。GitHub Actions 运行 `53256617765` 成功并发布 [v1.0.4 Release](https://github.com/weixi123123/Weixi-Minecraft-Launcher/releases/tag/v1.0.4)；CI 安装包 101,889,964 字节，资产摘要 `sha256:77d47d78680b7acd8487c912493a1c223e96536bc18c0747f7047957ee182180`，在线 `latest.json` 版本 / 大小 / SHA-256 与资产一致。
 - **PCL2 风格 UI 自动化**：通过 `scripts/e2e-pcl-ui.mjs` 完成顶部导航、左侧启动栏、离线账户、重复下载、离线皮肤上传与账户头像展示等流程；打包版同样通过。
 - **真实安装与启动**：详细结果见下方「实测记录」。
 - **打包验证**：`release/win-unpacked/Weixi Minecraft Launcher.exe` 可独立启动并加载页面；NSIS 安装包构建结果见发布目录。
@@ -342,7 +347,7 @@ tests/                  Node.js 内置测试运行器测试
 - **DeepSeek Key 只配置在本机当前用户**：你提供的 Key 已加密写入这台电脑的凭据，不会随源码、README 或安装包分发给其他电脑 / Windows 用户；其他用户需要在「设置 → AI 伙伴」填写自己的 Key。第三方接口可能产生费用、需要网络，并受其隐私政策约束。没有 Key、额度用尽或网络失败时会自动回退本地备用回复，并在界面提示；本地备用模式使用内置语气模板，不是大语言模型，不能代表 DeepSeek 的真实回复。
 - **摸头的文字回复按批生成**：因为每次摸头只加 0.0001 且可能被连续点击，DeepSeek 会在每个感情阶段一次性生成 12 条摸头回应（全部由 AI 编写），之后依次使用，用完再请求；这样避免 1000 次摸头触发 1000 次网络调用。聊天、喂食、陪玩、休息、开始 / 完成工作则每次都会请求 DeepSeek。
 - **工作需等待真实时间**：工作倒计时按本机时间计算，倒计时归零后需要 AI 页面处于打开状态（或重新打开页面）才会自动领取金币并生成 AI 回复；关闭启动器期间倒计时仍继续，但奖励在再次打开 AI 页面时结算。更改系统时间可能影响冷却 / 工作计时。
-- **检查更新依赖 GitHub 可达性与已发布的仓库**：真实在线检查已通过仓库 https://github.com/weixi123123/Weixi-Minecraft-Launcher 的 v1.0.3 Release 验证（latest.json 来自 GitHub Actions 构建的安装包）。部分网络环境访问 GitHub 可能较慢或失败，此时会显示中文错误提示且不影响游戏启动；安装包尚未进行代码签名，Windows 可能显示 SmartScreen 提示。
+- **检查更新依赖 GitHub 可达性与已发布的仓库**：真实在线检查已通过仓库 https://github.com/weixi123123/Weixi-Minecraft-Launcher 的 v1.0.4 Release 验证（latest.json 来自 GitHub Actions 构建的安装包）。部分网络环境访问 GitHub 可能较慢或失败，此时会显示中文错误提示且不影响游戏启动；安装包尚未进行代码签名，Windows 可能显示 SmartScreen 提示。
 - 校验缓存按文件大小与修改时间信任已校验内容；若外部程序在**不改变大小和 mtime** 的情况下替换文件，缓存不会察觉。删除 `<游戏目录>\cache\verified-files.json` 可强制重新校验。缓存只影响校验速度，不改变下载内容的哈希校验要求。
 - 大肥鱼的饱食度 / 心情 / 精力按真实时间轻微衰减（离线最多计 3 小时），数值限制在 0–100；饱食度 ≥99 时不能继续喂食，必须先工作或休息消耗。金币、体力和工作奖励为本地单机数值，仅用于桌面养成，不可兑换真实货币。
 - 默认微软正版登录使用 Xbox 公共客户端标识与 Microsoft Live Connect 设备代码流程；若微软未来调整该公共入口，需要更新启动器的登录客户端实现。
